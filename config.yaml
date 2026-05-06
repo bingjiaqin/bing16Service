@@ -12,3 +12,5 @@ project:
   workspace: /root/bing16
   blog_root: /root/bing16/public/article
   component_path: /root/bing16/src/components
+auth:
+  admin_user: "bingjiaqin"

@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"bing16Service/internal/middleware"
 	"bing16Service/internal/service/blog"
 	"bing16Service/internal/service/sslx"
 	"bing16Service/logger"
@@ -21,7 +22,7 @@ func SetUp() *gin.Engine {
 	r := gin.New()
 	r.Use(logger.GinLogger(), logger.GinRecovery(true))
 
-	r.POST("/blog/wyzx/:name", func(c *gin.Context) {
+	r.POST("/blog/wyzx/:name", middleware.GitHubAuth(), func(c *gin.Context) {
 		var newBlog blog.Blog
 		newBlog.Path = "wyzx"
 		newBlog.Title = c.Param("name")
@@ -41,7 +42,7 @@ func SetUp() *gin.Engine {
 		})
 	})
 
-	r.POST("/blog/sslx", func(c *gin.Context) {
+	r.POST("/blog/sslx", middleware.GitHubAuth(), func(c *gin.Context) {
 		var sslxReq SslxReq
 		if err := c.BindJSON(&sslxReq); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
