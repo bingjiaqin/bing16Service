@@ -11,40 +11,39 @@ import (
 
 type SslxItem struct {
 	Content string `json:"content"`
-
-	Time string `json:"time"`
-
-	Pic string `jspn:"pic"`
+	Time    string `json:"time"`
+	Pic     string `json:"pic"`
 }
 
 type SslxData struct {
-	Year string `json:"year"`
-
-	SubTitle string `json:"subTitle"`
-
-	Lists []SslxItem `json:"lists"`
+	Year    string      `json:"year"`
+	SubTitle string     `json:"subTitle"`
+	Lists   []SslxItem  `json:"lists"`
 }
 
-func Add(data string) error {
-	err := git.Update()
+type Response struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
 
+func Add(data string) Response {
+	err := git.Update()
 	if err != nil {
-		return err
+		return Response{Status: "fail", Message: "Git pull failed: " + err.Error()}
 	}
 
-	var sslxDataPath = viper.GetString("project.component_path") + "/sslx/sslx.js"
-
+	sslxDataPath := viper.GetString("project.component_path") + "/sslx/sslx.js"
 	prefix := "export const DATA = "
 
 	sslxDatas, err := file.ReadJson[SslxData](sslxDataPath, prefix)
-
 	if err != nil {
-		return err
+		return Response{Status: "fail", Message: "Read file failed: " + err.Error()}
 	}
 
-	var newItem SslxItem
-	newItem.Content = "&emsp;&emsp;" + strings.ReplaceAll(data, "\n", "<br/>&emsp;&emsp;") + "<br/>"
-	newItem.Time = time.Now().Format("2006-01-02 15:04")
+	newItem := SslxItem{
+		Content: "&emsp;&emsp;" + strings.ReplaceAll(data, "\n", "<br/>&emsp;&emsp;") + "<br/>",
+		Time:    time.Now().Format("2006-01-02 15:04"),
+	}
 
 	latestData := sslxDatas[len(sslxDatas)-1]
 	sslxDatas[len(sslxDatas)-1].Lists = append(latestData.Lists, newItem)
@@ -52,10 +51,9 @@ func Add(data string) error {
 	file.WriteJson(sslxDataPath, prefix, sslxDatas)
 
 	err1 := git.CommitAndPush("add sslx content")
-
 	if err1 != nil {
-		return err1
+		return Response{Status: "fail", Message: "Git push failed: " + err1.Error()}
 	}
 
-	return nil
+	return Response{Status: "success", Message: "Add success"}
 }

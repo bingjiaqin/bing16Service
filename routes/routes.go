@@ -45,23 +45,23 @@ func SetUp() *gin.Engine {
 	r.POST("/blog/sslx", middleware.GitHubAuth(), func(c *gin.Context) {
 		var sslxReq SslxReq
 		if err := c.BindJSON(&sslxReq); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			c.JSON(http.StatusBadRequest, gin.H{"status": "fail", "message": "Invalid request: " + err.Error()})
 			return
 		}
 
-		err := sslx.Add(sslxReq.Data)
+		resp := sslx.Add(sslxReq.Data)
 
-		if err != nil {
+		if resp.Status == "fail" {
 			c.JSON(http.StatusInternalServerError, gin.H{
-				"status":  "fail",
-				"message": "Add fail: " + err.Error(),
+				"status":  resp.Status,
+				"message": resp.Message,
 			})
 			return
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"status":  "success",
-			"message": "Add success",
+			"status":  resp.Status,
+			"message": resp.Message,
 		})
 	})
 	return r
