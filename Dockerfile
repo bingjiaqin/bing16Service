@@ -2,6 +2,7 @@ FROM golang:1.25-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+RUN apk add --no-cache git
 COPY . .
 ENV CGO_ENABLED=0
 RUN go test ./... && go build -trimpath -o /api .

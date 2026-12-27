@@ -1,11 +1,16 @@
 package routes
 
 import (
+	"bing16Service/internal/interface/git"
 	"bing16Service/internal/middleware"
 	"bing16Service/internal/service/blog"
 	"bing16Service/internal/service/sslx"
 	"bing16Service/logger"
+	"errors"
+	"log"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -14,8 +19,11 @@ type ArticleReq struct {
 	Context string `json:"context"`
 }
 
+var requestID = regexp.MustCompile("^[a-zA-Z0-9_-]{16,80}$")
+
 type SslxReq struct {
-	Data string `json:"data"`
+	RequestID string `json:"requestId"`
+	Data      string `json:"data"`
 }
 
 func SetUp() *gin.Engine {
@@ -38,7 +46,10 @@ func SetUp() *gin.Engine {
 		}
 
 		newBlog.Context = article.Context
-		blog.AddWyzx(newBlog)
+		if err := git.WithWriter(func() error { return blog.AddWyzx(newBlog) }); err != nil {
+			c.JSON(500, gin.H{"status": "fail", "message": "Article write failed"})
+			return
+		}
 
 		c.JSON(http.StatusOK, gin.H{
 			"status":  "success",
@@ -53,20 +64,20 @@ func SetUp() *gin.Engine {
 			return
 		}
 
-		resp := sslx.Add(sslxReq.Data)
-
-		if resp.Status == "fail" {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"status":  resp.Status,
-				"message": resp.Message,
-			})
+		if strings.TrimSpace(sslxReq.Data) == "" || (sslxReq.RequestID != "" && !requestID.MatchString(sslxReq.RequestID)) {
+			c.JSON(400, gin.H{"status": "fail", "message": "Invalid content or request ID"})
 			return
 		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"status":  resp.Status,
-			"message": resp.Message,
-		})
+		if err := sslx.Add(sslxReq.Data, sslxReq.RequestID); err != nil {
+			log.Printf("sslx publish %s: %v", sslxReq.RequestID, err)
+			if errors.Is(err, git.ErrConflict) {
+				c.JSON(409, gin.H{"status": "fail", "message": "Request ID conflict"})
+			} else {
+				c.JSON(503, gin.H{"status": "fail", "message": "Publish not confirmed"})
+			}
+			return
+		}
+		c.JSON(200, gin.H{"status": "success", "message": "Add success"})
 	})
 	return r
 }

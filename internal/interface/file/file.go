@@ -1,62 +1,51 @@
 package file
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
-	"log"
 	"os"
+	"path/filepath"
 )
 
-func WriteFile(path string, data string) error {
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_TRUNC, 0644)
+func WriteFile(path, data string) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".writing-")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	defer file.Close()
-
-	writer := bufio.NewWriter(file)
-	_, err = writer.WriteString(data)
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(data)
+	closeErr := f.Close()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-
-	err = writer.Flush()
-	if err != nil {
-		log.Fatal(err)
-		return errors.New("write file error")
+	if closeErr != nil {
+		return closeErr
 	}
-
-	return nil
+	return os.Rename(f.Name(), path)
 }
 
-func ReadJson[T any](path string, ignore string) ([]T, error) {
+func ReadJson[T any](path, prefix string) ([]T, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		log.Fatalf("无法读取文件: %v", err)
 		return nil, err
 	}
-
+	body, ok := bytes.CutPrefix(data, []byte(prefix))
+	if !ok {
+		return nil, errors.New("invalid data prefix")
+	}
 	var result []T
-	err = json.Unmarshal(data[len(ignore):], &result)
-	if err != nil {
-		log.Fatalf("无法解析JSON: %v", err)
-		return nil, err
-	}
-
-	return result, nil
+	err = json.Unmarshal(body, &result)
+	return result, err
 }
 
-func WriteJson[T any](path string, prefix string, content T) {
-	buffer := new(bytes.Buffer)
-	encoder := json.NewEncoder(buffer)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	err := encoder.Encode(content)
-	if err != nil {
-		log.Fatalf("JSON marshaling failed: %s", err)
+func WriteJson[T any](path, prefix string, content T) error {
+	var buffer bytes.Buffer
+	enc := json.NewEncoder(&buffer)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(content); err != nil {
+		return err
 	}
-
-	WriteFile(path, prefix+buffer.String())
+	return WriteFile(path, prefix+buffer.String())
 }

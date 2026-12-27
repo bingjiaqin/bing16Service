@@ -2,6 +2,7 @@ package blog
 
 import (
 	"bing16Service/internal/interface/file"
+	"errors"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -21,12 +22,15 @@ type WyzxData struct {
 	Type string `json:"type"`
 }
 
-func AddWyzx(blog Blog) {
+func AddWyzx(blog Blog) error {
+	if strings.ContainsAny(blog.Title, "/\\") || strings.Index(blog.Title, ".") < 1 {
+		return errors.New("invalid filename")
+	}
 	var blogFilePath = viper.GetString("project.blog_root") + "/" + blog.Path + "/" + blog.Title
 	err := file.WriteFile(blogFilePath, blog.Context)
 
 	if err != nil {
-		return
+		return err
 	}
 
 	prefix := "export const DATA = "
@@ -35,7 +39,7 @@ func AddWyzx(blog Blog) {
 	wyzxDatas, err := file.ReadJson[WyzxData](componetnInfoPath, prefix)
 
 	if err != nil {
-		return
+		return err
 	}
 
 	title := blog.Title[:strings.Index(blog.Title, ".")]
@@ -61,11 +65,5 @@ func AddWyzx(blog Blog) {
 		wyzxDatas = append(wyzxDatas, newWyzx)
 	}
 
-	file.WriteJson(componetnInfoPath, prefix, wyzxDatas)
-
-	// err1 := git.CommitAndPush("add new blog")
-
-	// if err1 != nil {
-	// 	return
-	// }
+	return file.WriteJson(componetnInfoPath, prefix, wyzxDatas)
 }
