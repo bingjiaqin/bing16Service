@@ -1,0 +1,61 @@
+# Bing16 发布服务 · 新机部署
+
+需要 Git、Docker（含 Compose v2）、可访问 GitHub 和 Docker Hub 的网络。构建使用官方 Go 和 Alpine 镜像。仓库提供后端源码、构建文件和配置模板。前台仍由原站点部署，后端首次启动会克隆前端仓库 main 分支。
+
+## 1. 下载部署分支
+
+```sh
+git clone --single-branch -b deploy/portable https://github.com/bingjiaqin/bing16Service.git
+cd bing16Service
+umask 077
+mkdir -p secrets logs
+```
+
+私有仓库需要先用有权读取后端仓库的 GitHub 账号登录 Git。运行时只需要以下两个本地文件。不要提交它们，也不要把旧机整个 SSH 目录或镜像上传到仓库。
+
+| 文件 | 内容 |
+|---|---|
+| `.env` | 发布管理员的 GitHub 用户名和数字 ID，两个值必须对应同一账号 |
+| `secrets/deploy_key` | 对前端仓库有写权限的专用 SSH 私钥，供容器非交互使用 |
+
+## 2. 准备本地配置
+
+从备份恢复这两个文件即可。首次配置时，先把下面的 YOUR_LOGIN 换成管理员用户名，运行后核对输出的 login 和 id，再写入 .env。
+
+```sh
+curl -fsS https://api.github.com/users/YOUR_LOGIN
+```
+
+```dotenv
+BLOG_ADMIN=YOUR_LOGIN
+BLOG_ADMIN_ID=YOUR_NUMERIC_ID
+```
+
+若没有可用私钥，在新机生成一把专用部署密钥。仅将公钥内容添加到[前端仓库的 Deploy keys](https://github.com/bingjiaqin/bing16/settings/keys)，勾选 Allow write access。不要覆盖已有私钥。该密钥仅用于 Git 拉取和推送，浏览器 OAuth Token 不需要写入配置。
+
+```sh
+ssh-keygen -t ed25519 -N '' -C bing16-publisher -f secrets/deploy_key
+cat secrets/deploy_key.pub
+```
+
+## 3. 启动并验证
+
+```sh
+chmod 600 .env secrets/deploy_key
+docker compose up -d --build --wait
+docker compose ps
+curl -sS -o /dev/null -w '%{http_code}\\n' http://localhost:2399/healthz
+curl -sS -o /dev/null -w '%{http_code}\\n' -X POST http://localhost:2399/blog/sslx
+docker compose exec -T -w /root/bing16 api git status -sb
+```
+
+预期为 healthy、200、401 和 main 分支。首次构建会下载 Go 依赖，克隆前端仓库也需要时间。失败时查看 `docker compose logs --tail 50 api` 和 `logs/web_app.log`。容器通过 ssh.github.com 的 443 端口连接 GitHub，校验[官方 SSH 主机公钥](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)。GitHub API 必须可以通过 HTTPS 访问。
+
+在旧机确认前端没有未提交或未推送的内容，再把 Lucky 的 blog 子规则后端切到新机的 2399 端口。保留原域名和 HTTPS 设置，跨域由 Go 服务处理。先停用旧机写入，避免两台同时发布。登录前台后首次真实发文时核对日志和 GitHub 提交。
+
+## 维护
+
+- 更新部署分支后运行 `git pull --ff-only && docker compose up -d --build --wait`。
+- 前端工作区保存在 Compose 命名卷，普通 `docker compose down` 会保留。不要随意加 `-v`。
+- 迁移只恢复 GitHub 上已推送的版本。日志和未推送的修改需另外备份。
+- 默认监听 2399。与旧机服务在同一台机器试运行时，在 .env 中添加 `PUBLISH=127.0.0.1:12399` 并相应修改测试地址。

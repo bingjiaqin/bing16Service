@@ -1,0 +1,28 @@
+name: bing16-portable
+services:
+  api:
+    build: .
+    image: bing16-service:portable
+    restart: unless-stopped
+    ports:
+      - "${PUBLISH:-2399}:8081"
+    environment:
+      BLOG_ADMIN: ${BLOG_ADMIN:?set BLOG_ADMIN in .env}
+      BLOG_ADMIN_ID: ${BLOG_ADMIN_ID:?set BLOG_ADMIN_ID in .env}
+    secrets:
+      - deploy_key
+    tmpfs:
+      - /root/.ssh:mode=0700
+    volumes:
+      - frontend:/root/bing16
+      - ./logs:/srv/logs
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+secrets:
+  deploy_key:
+    file: ./secrets/deploy_key
+volumes:
+  frontend:

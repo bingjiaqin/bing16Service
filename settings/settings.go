@@ -8,6 +8,8 @@ import (
 )
 
 func Init() error {
+	_ = viper.BindEnv("auth.admin_user", "BLOG_ADMIN")
+	_ = viper.BindEnv("auth.admin_id", "BLOG_ADMIN_ID")
 	viper.SetConfigFile("config.yaml") // 指定配置文件
 	viper.AddConfigPath(".")           // 指定查找配置文件的路径
 	err := viper.ReadInConfig()        // 读取配置信息

@@ -1,0 +1,15 @@
+**
+!go.mod
+!go.sum
+!main.go
+!internal/
+!internal/**
+!routes/
+!routes/**
+!logger/
+!logger/**
+!settings/
+!settings/**
+!config.example.yaml
+!start.sh
+!github.pub

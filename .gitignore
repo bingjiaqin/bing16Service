@@ -1,1 +1,9 @@
-web_app.log
+.DS_Store
+/.env
+/secrets/
+/config.yaml
+/bin/
+/bing16Service
+/logs/
+*.log
+nohup.out

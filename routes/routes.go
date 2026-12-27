@@ -21,6 +21,10 @@ type SslxReq struct {
 func SetUp() *gin.Engine {
 	r := gin.New()
 	r.Use(logger.GinLogger(), logger.GinRecovery(true))
+	r.GET("/healthz", func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.Use(middleware.BlogCORS())
+	r.OPTIONS("/blog/sslx", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	r.OPTIONS("/blog/wyzx/:name", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 
 	r.POST("/blog/wyzx/:name", middleware.GitHubAuth(), func(c *gin.Context) {
 		var newBlog blog.Blog

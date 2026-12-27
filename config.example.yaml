@@ -4,7 +4,7 @@ app:
   port: 8081 #端口
 log:
   level: "debug" #日志文件的位置
-  filename: "web_app.log" #文件名字
+  filename: "logs/web_app.log" #文件名字
   max_size: 200 #在进行切割之前，日志文件的最大大小（以MB为单位）
   max_age: 30 #保留旧文件的最大天数
   max_backups: 7 #保留旧文件的最大个数
@@ -12,5 +12,3 @@ project:
   workspace: /root/bing16
   blog_root: /root/bing16/public/article
   component_path: /root/bing16/src/components
-auth:
-  admin_user: "bingjiaqin"
