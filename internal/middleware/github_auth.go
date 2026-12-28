@@ -1,9 +1,11 @@
 package middleware
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,7 +18,7 @@ func BlogCORS() gin.HandlerFunc {
 		if c.GetHeader("Origin") == "https://remnants.cc" {
 			c.Header("Access-Control-Allow-Origin", "https://remnants.cc")
 			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-			c.Header("Access-Control-Allow-Methods", "POST, OPTIONS")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		}
 		c.Next()
 	}
@@ -75,5 +77,32 @@ func authenticate(client *http.Client, id int64, login string) gin.HandlerFunc {
 			return
 		}
 		c.Next()
+	}
+}
+
+// A single successful identity can be reused briefly for reads and autosaves.
+// Publication and removal always revalidate with GitHub.
+func StudioAuth() gin.HandlerFunc {
+	verify := GitHubAuth()
+	var mu sync.Mutex
+	var last [32]byte
+	var until time.Time
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+		key := sha256.Sum256([]byte(c.GetHeader("Authorization")))
+		mu.Lock()
+		hit := key == last && time.Now().Before(until) && len(c.Request.Header.Values("Authorization")) == 1
+		mu.Unlock()
+		if hit && (c.Request.Method == "GET" || c.Request.Method == "PUT") {
+			c.Next()
+			return
+		}
+		verify(c)
+		if !c.IsAborted() && c.Writer.Status() < 400 {
+			mu.Lock()
+			last = key
+			until = time.Now().Add(45 * time.Second)
+			mu.Unlock()
+		}
 	}
 }

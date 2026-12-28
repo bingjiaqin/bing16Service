@@ -8,19 +8,20 @@
 git clone --single-branch -b deploy/portable https://github.com/bingjiaqin/bing16Service.git
 cd bing16Service
 umask 077
-mkdir -p secrets logs
+mkdir -p secrets logs data
 ```
 
-私有仓库需要先用有权读取后端仓库的 GitHub 账号登录 Git。运行时只需要以下两个本地文件。不要提交它们，也不要把旧机整个 SSH 目录或镜像上传到仓库。
+私有仓库需要先用有权读取后端仓库的 GitHub 账号登录 Git。运行时只需要以下三个本地文件。不要提交它们，也不要把旧机整个 SSH 目录或镜像上传到仓库。
 
 | 文件 | 内容 |
 |---|---|
 | `.env` | 发布管理员的 GitHub 用户名和数字 ID，两个值必须对应同一账号 |
 | `secrets/deploy_key` | 对前端仓库有写权限的专用 SSH 私钥，供容器非交互使用 |
+| `secrets/lsky_token` | Lsky API 的纯令牌，不含 Bearer 前缀。不启用上传时创建空文件 |
 
 ## 2. 准备本地配置
 
-从备份恢复这两个文件即可。首次配置时，先把下面的 YOUR_LOGIN 换成管理员用户名，运行后核对输出的 login 和 id，再写入 .env。
+从备份恢复这三个文件和 data 目录即可。首次配置时，先把下面的 YOUR_LOGIN 换成管理员用户名，运行后核对输出的 login 和 id，再写入 .env。
 
 ```sh
 curl -fsS https://api.github.com/users/YOUR_LOGIN
@@ -41,7 +42,8 @@ cat secrets/deploy_key.pub
 ## 3. 启动并验证
 
 ```sh
-chmod 600 .env secrets/deploy_key
+touch secrets/lsky_token
+chmod 600 .env secrets/deploy_key secrets/lsky_token
 docker compose up -d --build --wait
 docker compose ps
 curl -sS -o /dev/null -w '%{http_code}\\n' http://localhost:2399/healthz
@@ -62,8 +64,16 @@ docker compose exec -T -w /root/bing16 api git status -sb
 
 ## 随想并发与恢复
 
-单实例内两个写入路由共享互斥锁。请勿用多个实例同时挂载同一工作区。随想接口接受 JSON 字段 `data` 和可选的 `requestId`（16 到 80 个字母、数字、下划线或短横线）。每次新发布生成一个编号，原文重试必须复用该编号。
+单实例内所有 Git 写入路由共享互斥锁。请勿用多个实例同时挂载同一工作区。随想接口接受 JSON 字段 `data` 和可选的 `requestId`（16 到 80 个字母、数字、下划线或短横线）。每次新发布生成一个编号，原文重试必须复用该编号。
 
 服务只快进到远端 main，通过临时 Git 索引仅提交随想文件。提交信息记录请求编号和正文摘要，重试时先查远端历史。同编号同正文返回成功，不再追加；同编号不同正文返回 409。若推送失败，会重新同步并最多再推一次。旧客户端未提供编号时不自动重推。保留发布提交历史才能持续识别旧请求。
 
-503 表示结果尚未确认或 GitHub 不可用。先看 `docker compose logs --tail 50 api` 和 `docker compose exec -T -w /root/bing16 api git status -sb`。本地有未推送提交或随想文件有未提交修改时，先备份并处理差异，再用原草稿重试。不要通过强推或清空卷解决冲突。草稿由浏览器保存，服务不后台排队重发。
+503 表示结果尚未确认或 GitHub 不可用。先看 `docker compose logs --tail 50 api` 和 `docker compose exec -T -w /root/bing16 api git status -sb`。本地有未推送提交或随想文件有未提交修改时，先备份并处理差异，再用原草稿重试。不要通过强推或清空卷解决冲突。随想草稿由浏览器保存，服务不后台排队重发。
+
+## 站长文章工作区
+
+使用前台 GitHub 登录。/blog/admin/me 检查站长身份，/blog/drafts 管理私有草稿，读取和自动保存最多复用 45 秒的成功身份验证。发布、删除和上传重新验证。草稿版本冲突返回 409。编辑原文时会核对 Git 中的正文及元数据摘要。发布请求按草稿编号和版本去重，失败后先用原版本重试。Git 提交成功后仍需等待 Cloudflare 构建。
+
+SQLite 数据库位于 data/blog.db，包含未公开正文、图片引用和发布记录。迁移时停止 API 后备份整个 data 目录，连同私密文件单独安全传输，再恢复并启动。重建镜像不会清空绑定目录。图片本体由 Lsky 单独备份。
+
+Docker Desktop 下 Lsky 需在宿主机 16 端口提供 /api/v1/upload，返回路径通过 https://lsky.remnants.cc:2096 访问。Linux 需要将 host.docker.internal 映射至 host-gateway。将令牌保存到上述私密文件后运行 docker compose up -d --force-recreate。单图最多 20 MB，图床与代理还可能有更低限制。删除草稿不会删除公开图片。

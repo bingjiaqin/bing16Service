@@ -11,17 +11,21 @@ services:
       BLOG_ADMIN_ID: ${BLOG_ADMIN_ID:?set BLOG_ADMIN_ID in .env}
     secrets:
       - deploy_key
+      - lsky_token
     tmpfs:
       - /root/.ssh:mode=0700
     volumes:
       - frontend:/root/bing16
       - ./logs:/srv/logs
+      - ./data:/srv/data
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
       interval: 10s
       timeout: 5s
       start_period: 120s
 secrets:
+  lsky_token:
+    file: ./secrets/lsky_token
   deploy_key:
     file: ./secrets/deploy_key
 volumes:

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bing16Service/internal/studio"
 	"bing16Service/logger"
 	"bing16Service/routes"
 	"bing16Service/settings"
@@ -33,6 +34,12 @@ func main() {
 
 	// 注册路由
 	r := routes.SetUp()
+	db, err := studio.Open("data/blog.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	studio.Register(r, db)
 
 	// 启动服务（优雅关机）
 	srv := &http.Server{

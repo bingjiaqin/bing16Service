@@ -25,7 +25,13 @@ func WithWriter(f func() error) error {
 }
 
 func Publish(dir, path, id, digest string, edit func([]byte) ([]byte, error)) error {
-	return WithWriter(func() error {
+	_, err := PublishFile(dir, path, id, digest, false, edit)
+	return err
+}
+
+func PublishFile(dir, path, id, digest string, allowNew bool, edit func([]byte) ([]byte, error)) (string, error) {
+	var sha string
+	err := WithWriter(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
 		defer cancel()
 		tmp, err := os.MkdirTemp("", "blog-index-")
@@ -77,6 +83,10 @@ func Publish(dir, path, id, digest string, edit func([]byte) ([]byte, error)) er
 				}
 				if msg != "" {
 					if strings.HasSuffix(strings.TrimSpace(msg), marker+digest) {
+						sha, err = git("log", "-1", "--fixed-strings", "--grep="+marker, "--format=%H", base)
+						if err != nil {
+							return err
+						}
 						return nil
 					}
 					return ErrConflict
@@ -90,6 +100,10 @@ func Publish(dir, path, id, digest string, edit func([]byte) ([]byte, error)) er
 				return errors.New("uncommitted changes to target file")
 			}
 			data, err := os.ReadFile(filepath.Join(dir, path))
+			if allowNew && errors.Is(err, os.ErrNotExist) {
+				data = nil
+				err = nil
+			}
 			if err != nil {
 				return err
 			}
@@ -104,7 +118,7 @@ func Publish(dir, path, id, digest string, edit func([]byte) ([]byte, error)) er
 			if _, err = run(true, nil, "read-tree", base); err != nil {
 				return err
 			}
-			if _, err = run(true, nil, "update-index", "--cacheinfo", "100644", blob, path); err != nil {
+			if _, err = run(true, nil, "update-index", "--add", "--cacheinfo", "100644", blob, path); err != nil {
 				return err
 			}
 			tree, err := run(true, nil, "write-tree")
@@ -112,6 +126,9 @@ func Publish(dir, path, id, digest string, edit func([]byte) ([]byte, error)) er
 				return err
 			}
 			message := "add sslx content"
+			if allowNew {
+				message = "publish " + path
+			}
 			if id != "" {
 				message += "\n\n" + marker + digest
 			}
@@ -120,6 +137,7 @@ func Publish(dir, path, id, digest string, edit func([]byte) ([]byte, error)) er
 				return err
 			}
 			if _, err = git("push", "origin", commit+":refs/heads/main"); err == nil {
+				sha = commit
 				_, err = git("merge", "--ff-only", commit)
 				return err
 			}
@@ -130,4 +148,5 @@ func Publish(dir, path, id, digest string, edit func([]byte) ([]byte, error)) er
 		}
 		return errors.New("push not confirmed after retry")
 	})
+	return sha, err
 }
